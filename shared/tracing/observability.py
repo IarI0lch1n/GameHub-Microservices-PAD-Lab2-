@@ -430,4 +430,4 @@ def shutdown_tracing(
 
     finally:
 
-        _client = None
+        _client = Noneы
