@@ -60,3 +60,6 @@ volumes/
 tmp/
 temp/
 .cache/
+
+# Docker local secrets
+.env.docker
