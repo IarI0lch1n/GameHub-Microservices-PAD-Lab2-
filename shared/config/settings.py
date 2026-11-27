@@ -164,6 +164,7 @@ class Settings(BaseSettings):
     #
 
     langfuse_enabled: bool = False
+    langfuse_log_events_enabled: bool = True
 
     langfuse_public_key: str = ""
     langfuse_secret_key: str = ""

@@ -24,6 +24,29 @@ PARENT_SPAN_HEADER = (
     "X-Langfuse-Parent-Span-ID"
 )
 
+INFRASTRUCTURE_PATHS = frozenset(
+    {
+        "/health",
+        "/ready",
+    }
+)
+
+
+def is_infrastructure_path(
+    path: str | None,
+) -> bool:
+
+    if not path:
+        return False
+
+    normalized = (
+        "/" + path.strip("/")
+    )
+
+    return (
+        normalized
+        in INFRASTRUCTURE_PATHS
+    )
 
 _logger = logging.getLogger(
     __name__

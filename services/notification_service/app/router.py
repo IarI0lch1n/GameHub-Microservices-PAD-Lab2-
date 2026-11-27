@@ -1,4 +1,6 @@
-from typing import Annotated
+from typing import (
+    Annotated,
+)
 
 from fastapi import (
     APIRouter,
@@ -8,7 +10,9 @@ from fastapi import (
     status,
 )
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import (
+    Session,
+)
 
 from services.notification_service.app.database import (
     get_db,
@@ -22,11 +26,22 @@ from services.notification_service.app.schemas import (
     NotificationResponse,
 )
 
+from shared.logging.setup import (
+    get_logger,
+)
+
 from shared.security.dependencies import (
     get_current_identity,
 )
 
-from shared.security.jwt import AuthIdentity
+from shared.security.jwt import (
+    AuthIdentity,
+)
+
+
+SERVICE_NAME = (
+    "notification-service"
+)
 
 
 router = APIRouter(
@@ -37,12 +52,21 @@ router = APIRouter(
 )
 
 
+def _logger():
+
+    return get_logger(
+        SERVICE_NAME
+    )
+
+
 @router.get(
     "",
     response_model=list[
         NotificationResponse
     ],
-    summary="Get my notifications",
+    summary=(
+        "Get my notifications"
+    ),
 )
 def list_notifications(
     identity: Annotated[
@@ -54,7 +78,9 @@ def list_notifications(
 
     db: Annotated[
         Session,
-        Depends(get_db),
+        Depends(
+            get_db
+        ),
     ],
 
     unread_only: bool = Query(
@@ -91,7 +117,9 @@ def list_notifications(
     response_model=(
         NotificationResponse
     ),
-    summary="Mark notification as read",
+    summary=(
+        "Mark notification as read"
+    ),
 )
 def mark_notification_read(
     notification_id: int,
@@ -105,7 +133,9 @@ def mark_notification_read(
 
     db: Annotated[
         Session,
-        Depends(get_db),
+        Depends(
+            get_db
+        ),
     ],
 ):
 
@@ -128,20 +158,39 @@ def mark_notification_read(
     )
 
     if notification is None:
+
         raise HTTPException(
             status_code=(
-                status.HTTP_404_NOT_FOUND
+                status
+                .HTTP_404_NOT_FOUND
             ),
             detail=(
                 "Notification not found."
             ),
         )
 
+    updated = (
+        repository.mark_read(
+            notification
+        )
+    )
+
+    _logger().info(
+        "notification_marked_read",
+        notification_id=(
+            updated.id
+        ),
+        user_id=(
+            identity.user_id
+        ),
+        notification_type=(
+            updated.notification_type
+        ),
+    )
+
     return (
         NotificationResponse
         .model_validate(
-            repository.mark_read(
-                notification
-            )
+            updated
         )
     )

@@ -1,4 +1,6 @@
-from typing import Annotated
+from typing import (
+    Annotated,
+)
 
 from fastapi import (
     APIRouter,
@@ -13,7 +15,9 @@ from sqlalchemy.exc import (
     IntegrityError,
 )
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import (
+    Session,
+)
 
 from services.review_service.app.catalog_client import (
     CatalogGameNotFoundError,
@@ -39,22 +43,29 @@ from services.review_service.app.schemas import (
     ReviewUpdate,
 )
 
-from shared.logging.setup import get_logger
+from shared.logging.setup import (
+    get_logger,
+)
 
 from shared.security.dependencies import (
     get_current_identity,
 )
 
-from shared.security.jwt import AuthIdentity
+from shared.security.jwt import (
+    AuthIdentity,
+)
 
 
-SERVICE_NAME = "review-service"
+SERVICE_NAME = (
+    "review-service"
+)
 
 
 router = APIRouter()
 
 
 def _logger():
+
     return get_logger(
         SERVICE_NAME
     )
@@ -68,19 +79,25 @@ def _logger():
     tags=[
         "Reviews",
     ],
-    summary="List reviews for a game",
+    summary=(
+        "List reviews for a game"
+    ),
 )
 def list_reviews(
     game_id: int,
 
     db: Annotated[
         Session,
-        Depends(get_db),
+        Depends(
+            get_db
+        ),
     ],
 ):
 
-    repository = ReviewRepository(
-        db
+    repository = (
+        ReviewRepository(
+            db
+        )
     )
 
     return [
@@ -88,7 +105,8 @@ def list_reviews(
             review
         )
         for review
-        in repository.list_game_reviews(
+        in repository
+        .list_game_reviews(
             game_id=game_id
         )
     ]
@@ -96,14 +114,18 @@ def list_reviews(
 
 @router.post(
     "/api/games/{game_id}/reviews",
-    response_model=ReviewResponse,
+    response_model=(
+        ReviewResponse
+    ),
     status_code=(
         status.HTTP_201_CREATED
     ),
     tags=[
         "Reviews",
     ],
-    summary="Create a game review",
+    summary=(
+        "Create a game review"
+    ),
 )
 async def create_review(
     game_id: int,
@@ -119,12 +141,16 @@ async def create_review(
 
     db: Annotated[
         Session,
-        Depends(get_db),
+        Depends(
+            get_db
+        ),
     ],
 ):
 
-    repository = ReviewRepository(
-        db
+    repository = (
+        ReviewRepository(
+            db
+        )
     )
 
     existing = (
@@ -138,6 +164,7 @@ async def create_review(
     )
 
     if existing is not None:
+
         raise HTTPException(
             status_code=(
                 status.HTTP_409_CONFLICT
@@ -149,26 +176,36 @@ async def create_review(
         )
 
     try:
-        game = await catalog_client.get_game(
-            game_id=game_id,
-            request_id=(
-                request.state.request_id
-            ),
-            correlation_id=(
-                request.state
-                .correlation_id
-            ),
+
+        game = (
+            await catalog_client
+            .get_game(
+                game_id=game_id,
+                request_id=(
+                    request.state
+                    .request_id
+                ),
+                correlation_id=(
+                    request.state
+                    .correlation_id
+                ),
+            )
         )
 
     except CatalogGameNotFoundError:
+
         raise HTTPException(
             status_code=(
-                status.HTTP_404_NOT_FOUND
+                status
+                .HTTP_404_NOT_FOUND
             ),
-            detail="Game not found.",
+            detail=(
+                "Game not found."
+            ),
         )
 
     except CatalogUnavailableError:
+
         raise HTTPException(
             status_code=(
                 status
@@ -181,6 +218,7 @@ async def create_review(
         )
 
     if not game.is_published:
+
         raise HTTPException(
             status_code=(
                 status.HTTP_409_CONFLICT
@@ -191,17 +229,27 @@ async def create_review(
         )
 
     try:
-        review = repository.create_review(
-            user_id=(
-                identity.user_id
-            ),
-            game_id=game.id,
-            game_title=game.title,
-            rating=payload.rating,
-            content=payload.content,
+
+        review = (
+            repository.create_review(
+                user_id=(
+                    identity.user_id
+                ),
+                game_id=game.id,
+                game_title=(
+                    game.title
+                ),
+                rating=(
+                    payload.rating
+                ),
+                content=(
+                    payload.content
+                ),
+            )
         )
 
     except IntegrityError:
+
         db.rollback()
 
         raise HTTPException(
@@ -244,7 +292,9 @@ async def create_review(
 
 @router.patch(
     "/api/reviews/{review_id}",
-    response_model=ReviewResponse,
+    response_model=(
+        ReviewResponse
+    ),
     tags=[
         "Reviews",
     ],
@@ -263,33 +313,45 @@ def update_review(
 
     db: Annotated[
         Session,
-        Depends(get_db),
+        Depends(
+            get_db
+        ),
     ],
 ):
 
-    repository = ReviewRepository(
-        db
+    repository = (
+        ReviewRepository(
+            db
+        )
     )
 
-    review = repository.get_review(
-        review_id
+    review = (
+        repository.get_review(
+            review_id
+        )
     )
 
     if review is None:
+
         raise HTTPException(
             status_code=(
-                status.HTTP_404_NOT_FOUND
+                status
+                .HTTP_404_NOT_FOUND
             ),
-            detail="Review not found.",
+            detail=(
+                "Review not found."
+            ),
         )
 
     if (
         review.user_id
         != identity.user_id
     ):
+
         raise HTTPException(
             status_code=(
-                status.HTTP_403_FORBIDDEN
+                status
+                .HTTP_403_FORBIDDEN
             ),
             detail=(
                 "You cannot modify "
@@ -301,9 +363,30 @@ def update_review(
         exclude_unset=True
     )
 
-    updated = repository.update_review(
-        review=review,
-        data=data,
+    updated = (
+        repository.update_review(
+            review=review,
+            data=data,
+        )
+    )
+
+    _logger().info(
+        "review_updated",
+        review_id=(
+            updated.id
+        ),
+        user_id=(
+            updated.user_id
+        ),
+        game_id=(
+            updated.game_id
+        ),
+        rating=(
+            updated.rating
+        ),
+        changed_fields=sorted(
+            data.keys()
+        ),
     )
 
     return (
@@ -336,33 +419,45 @@ def delete_review(
 
     db: Annotated[
         Session,
-        Depends(get_db),
+        Depends(
+            get_db
+        ),
     ],
 ):
 
-    repository = ReviewRepository(
-        db
+    repository = (
+        ReviewRepository(
+            db
+        )
     )
 
-    review = repository.get_review(
-        review_id
+    review = (
+        repository.get_review(
+            review_id
+        )
     )
 
     if review is None:
+
         raise HTTPException(
             status_code=(
-                status.HTTP_404_NOT_FOUND
+                status
+                .HTTP_404_NOT_FOUND
             ),
-            detail="Review not found.",
+            detail=(
+                "Review not found."
+            ),
         )
 
     if (
         review.user_id
         != identity.user_id
     ):
+
         raise HTTPException(
             status_code=(
-                status.HTTP_403_FORBIDDEN
+                status
+                .HTTP_403_FORBIDDEN
             ),
             detail=(
                 "You cannot delete "
@@ -370,12 +465,34 @@ def delete_review(
             ),
         )
 
+    deleted_review_id = (
+        review.id
+    )
+
+    deleted_game_id = (
+        review.game_id
+    )
+
     repository.delete_review(
         review
     )
 
+    _logger().info(
+        "review_deleted",
+        review_id=(
+            deleted_review_id
+        ),
+        user_id=(
+            identity.user_id
+        ),
+        game_id=(
+            deleted_game_id
+        ),
+    )
+
     return Response(
         status_code=(
-            status.HTTP_204_NO_CONTENT
+            status
+            .HTTP_204_NO_CONTENT
         )
     )

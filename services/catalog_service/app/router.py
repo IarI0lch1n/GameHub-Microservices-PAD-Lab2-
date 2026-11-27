@@ -40,8 +40,17 @@ from services.catalog_service.app.schemas import (
     InternalGameResponse,
 )
 
+from shared.logging.setup import (
+    get_logger,
+)
+
 from shared.security.jwt import (
     AuthIdentity,
+)
+
+
+SERVICE_NAME = (
+    "catalog-service"
 )
 
 
@@ -56,6 +65,13 @@ internal_router = APIRouter(
         "Internal",
     ],
 )
+
+
+def _logger():
+
+    return get_logger(
+        SERVICE_NAME
+    )
 
 
 def _resolve_genres(
@@ -89,6 +105,7 @@ def _resolve_genres(
     ]
 
     if missing_ids:
+
         raise HTTPException(
             status_code=(
                 status
@@ -130,6 +147,7 @@ def list_genres(
         ),
     ],
 ):
+
     repository = (
         CatalogRepository(
             db
@@ -175,6 +193,7 @@ def create_genre(
         ),
     ],
 ):
+
     repository = (
         CatalogRepository(
             db
@@ -189,6 +208,7 @@ def create_genre(
     )
 
     if existing is not None:
+
         raise HTTPException(
             status_code=(
                 status.HTTP_409_CONFLICT
@@ -199,6 +219,7 @@ def create_genre(
         )
 
     try:
+
         genre = (
             repository
             .create_genre(
@@ -207,6 +228,7 @@ def create_genre(
         )
 
     except IntegrityError:
+
         db.rollback()
 
         raise HTTPException(
@@ -217,6 +239,15 @@ def create_genre(
                 "Genre already exists."
             ),
         )
+
+    _logger().info(
+        "genre_created",
+        genre_id=genre.id,
+        name=genre.name,
+        admin_user_id=(
+            admin.user_id
+        ),
+    )
 
     return (
         GenreResponse
@@ -238,7 +269,9 @@ def create_genre(
     tags=[
         "Games",
     ],
-    summary="Browse the game catalog",
+    summary=(
+        "Browse the game catalog"
+    ),
 )
 def list_games(
     db: Annotated[
@@ -296,11 +329,13 @@ def list_games(
         le=100,
     ),
 ):
+
     if (
         min_price is not None
         and max_price is not None
         and min_price > max_price
     ):
+
         raise HTTPException(
             status_code=(
                 status
@@ -357,6 +392,7 @@ def get_game(
         ),
     ],
 ):
+
     repository = (
         CatalogRepository(
             db
@@ -368,6 +404,7 @@ def get_game(
     )
 
     if game is None:
+
         raise HTTPException(
             status_code=(
                 status
@@ -414,6 +451,7 @@ def create_game(
         ),
     ],
 ):
+
     repository = (
         CatalogRepository(
             db
@@ -444,6 +482,21 @@ def create_game(
             payload.is_published
         ),
         genres=genres,
+    )
+
+    _logger().info(
+        "game_created",
+        game_id=game.id,
+        title=game.title,
+        price=str(
+            game.price
+        ),
+        is_published=(
+            game.is_published
+        ),
+        admin_user_id=(
+            admin.user_id
+        ),
     )
 
     return (
@@ -483,6 +536,7 @@ def update_game(
         ),
     ],
 ):
+
     repository = (
         CatalogRepository(
             db
@@ -494,6 +548,7 @@ def update_game(
     )
 
     if game is None:
+
         raise HTTPException(
             status_code=(
                 status
@@ -506,9 +561,14 @@ def update_game(
         exclude_unset=True
     )
 
+    changed_fields = sorted(
+        data.keys()
+    )
+
     genres = None
 
     if "genre_ids" in data:
+
         genre_ids = (
             data.pop(
                 "genre_ids"
@@ -526,6 +586,22 @@ def update_game(
             data=data,
             genres=genres,
         )
+    )
+
+    _logger().info(
+        "game_updated",
+        game_id=(
+            updated_game.id
+        ),
+        title=(
+            updated_game.title
+        ),
+        changed_fields=(
+            changed_fields
+        ),
+        admin_user_id=(
+            admin.user_id
+        ),
     )
 
     return (
@@ -563,6 +639,7 @@ def delete_game(
         ),
     ],
 ):
+
     repository = (
         CatalogRepository(
             db
@@ -574,6 +651,7 @@ def delete_game(
     )
 
     if game is None:
+
         raise HTTPException(
             status_code=(
                 status
@@ -582,8 +660,29 @@ def delete_game(
             detail="Game not found.",
         )
 
+    deleted_game_id = (
+        game.id
+    )
+
+    deleted_game_title = (
+        game.title
+    )
+
     repository.delete_game(
         game
+    )
+
+    _logger().info(
+        "game_deleted",
+        game_id=(
+            deleted_game_id
+        ),
+        title=(
+            deleted_game_title
+        ),
+        admin_user_id=(
+            admin.user_id
+        ),
     )
 
     return Response(
@@ -596,8 +695,6 @@ def delete_game(
 
 #
 # Internal service-to-service endpoint.
-#
-# Order Service will use this later.
 #
 
 @internal_router.get(
@@ -620,6 +717,7 @@ def get_internal_game(
         ),
     ],
 ):
+
     repository = (
         CatalogRepository(
             db
@@ -631,6 +729,7 @@ def get_internal_game(
     )
 
     if game is None:
+
         raise HTTPException(
             status_code=(
                 status

@@ -1,5 +1,9 @@
 import time
 
+from contextlib import (
+    nullcontext,
+)
+
 from uuid import uuid4
 
 from fastapi import Request
@@ -24,6 +28,7 @@ from shared.logging.setup import (
 from shared.tracing.observability import (
     PARENT_SPAN_HEADER,
     TRACE_ID_HEADER,
+    is_infrastructure_path,
     start_span,
     trace_context_from_headers,
 )
@@ -109,37 +114,65 @@ class RequestContextMiddleware(
             "request_started"
         )
 
-        with start_span(
-            name=(
-                f"{self.service_name} "
-                f"{request.method} "
-                f"{request.url.path}"
-            ),
-            trace_context=(
-                trace_context
-            ),
-            input_data={
-                "method": (
-                    request.method
-                ),
-                "path": (
-                    request.url.path
-                ),
-                "query": str(
-                    request.url.query
-                ),
-            },
-            metadata={
-                "service": (
-                    self.service_name
-                ),
-                "request_id": (
-                    request_id
-                ),
-                "correlation_id": (
-                    correlation_id
-                ),
-            },
+        #
+        # Health/readiness probes are useful
+        # in Docker/Kubernetes logs, but they
+        # must not flood Langfuse.
+        #
+
+        trace_request = not (
+            is_infrastructure_path(
+                request.url.path
+            )
+        )
+
+        if trace_request:
+
+            tracing_context = (
+                start_span(
+                    name=(
+                        f"{self.service_name} "
+                        f"{request.method} "
+                        f"{request.url.path}"
+                    ),
+                    trace_context=(
+                        trace_context
+                    ),
+                    input_data={
+                        "method": (
+                            request.method
+                        ),
+                        "path": (
+                            request.url.path
+                        ),
+                        "query": str(
+                            request.url.query
+                        ),
+                    },
+                    metadata={
+                        "service": (
+                            self.service_name
+                        ),
+                        "request_id": (
+                            request_id
+                        ),
+                        "correlation_id": (
+                            correlation_id
+                        ),
+                    },
+                )
+            )
+
+        else:
+
+            tracing_context = (
+                nullcontext(
+                    None
+                )
+            )
+
+        with (
+            tracing_context
         ) as trace_span:
 
             if trace_span is not None:
@@ -189,6 +222,8 @@ class RequestContextMiddleware(
                         duration_ms
                     ),
                 )
+
+                clear_contextvars()
 
                 raise
 
