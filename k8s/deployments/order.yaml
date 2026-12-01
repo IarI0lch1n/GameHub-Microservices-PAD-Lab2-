@@ -1,0 +1,107 @@
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: order-service
+  namespace: gamehub
+
+  labels:
+    app: order-service
+    app.kubernetes.io/name: order-service
+    app.kubernetes.io/part-of: gamehub
+
+spec:
+  # Initial deployment.
+  # After the database is initialized,
+  # this service will be scaled to 3 replicas.
+  replicas: 3
+
+  selector:
+    matchLabels:
+      app: order-service
+
+  template:
+    metadata:
+      labels:
+        app: order-service
+        app.kubernetes.io/name: order-service
+        app.kubernetes.io/part-of: gamehub
+
+    spec:
+      containers:
+        - name: order-service
+          image: gamehub-order-service:latest
+          imagePullPolicy: Never
+
+          ports:
+            - name: http
+              containerPort: 8004
+              protocol: TCP
+
+          envFrom:
+            - configMapRef:
+                name: gamehub-config
+
+            - secretRef:
+                name: gamehub-secrets
+
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 30
+
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+
+---
+apiVersion: v1
+kind: Service
+
+metadata:
+  name: order-service
+  namespace: gamehub
+
+  labels:
+    app: order-service
+    app.kubernetes.io/name: order-service
+    app.kubernetes.io/part-of: gamehub
+
+spec:
+  type: ClusterIP
+
+  selector:
+    app: order-service
+
+  ports:
+    - name: http
+      protocol: TCP
+      port: 8004
+      targetPort: http

@@ -1,0 +1,104 @@
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: notification-service
+  namespace: gamehub
+
+  labels:
+    app: notification-service
+    app.kubernetes.io/name: notification-service
+    app.kubernetes.io/part-of: gamehub
+
+spec:
+  replicas: 1
+
+  selector:
+    matchLabels:
+      app: notification-service
+
+  template:
+    metadata:
+      labels:
+        app: notification-service
+        app.kubernetes.io/name: notification-service
+        app.kubernetes.io/part-of: gamehub
+
+    spec:
+      containers:
+        - name: notification-service
+          image: gamehub-notification-service:latest
+          imagePullPolicy: Never
+
+          ports:
+            - name: http
+              containerPort: 8007
+              protocol: TCP
+
+          envFrom:
+            - configMapRef:
+                name: gamehub-config
+
+            - secretRef:
+                name: gamehub-secrets
+
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 30
+
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+
+---
+apiVersion: v1
+kind: Service
+
+metadata:
+  name: notification-service
+  namespace: gamehub
+
+  labels:
+    app: notification-service
+    app.kubernetes.io/name: notification-service
+    app.kubernetes.io/part-of: gamehub
+
+spec:
+  type: ClusterIP
+
+  selector:
+    app: notification-service
+
+  ports:
+    - name: http
+      protocol: TCP
+      port: 8007
+      targetPort: http

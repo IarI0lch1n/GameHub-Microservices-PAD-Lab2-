@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: Namespace
+
+metadata:
+  name: gamehub
+
+  labels:
+    app.kubernetes.io/name: gamehub
+    app.kubernetes.io/part-of: gamehub

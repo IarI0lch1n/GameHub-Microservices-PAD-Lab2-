@@ -1,0 +1,163 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+
+metadata:
+  name: mssql-data
+  namespace: gamehub
+
+  labels:
+    app: mssql
+    app.kubernetes.io/name: mssql
+    app.kubernetes.io/part-of: gamehub
+
+spec:
+  accessModes:
+    - ReadWriteOnce
+
+  resources:
+    requests:
+      storage: 5Gi
+
+---
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: mssql
+  namespace: gamehub
+
+  labels:
+    app: mssql
+    app.kubernetes.io/name: mssql
+    app.kubernetes.io/part-of: gamehub
+
+spec:
+  replicas: 1
+
+  strategy:
+    type: Recreate
+
+  selector:
+    matchLabels:
+      app: mssql
+
+  template:
+    metadata:
+      labels:
+        app: mssql
+        app.kubernetes.io/name: mssql
+        app.kubernetes.io/part-of: gamehub
+
+    spec:
+      containers:
+        - name: mssql
+
+          image: mcr.microsoft.com/mssql/server:2022-latest
+          imagePullPolicy: IfNotPresent
+
+          ports:
+            - name: sql
+              containerPort: 1433
+              protocol: TCP
+
+          env:
+            - name: ACCEPT_EULA
+              value: "Y"
+
+            - name: MSSQL_PID
+              value: "Developer"
+
+            - name: MSSQL_SA_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: gamehub-secrets
+                  key: MSSQL_SA_PASSWORD
+
+          volumeMounts:
+            - name: mssql-data
+              mountPath: /var/opt/mssql
+
+          startupProbe:
+            exec:
+              command:
+                - /bin/bash
+                - -c
+                - >
+                  /opt/mssql-tools18/bin/sqlcmd
+                  -S localhost
+                  -U sa
+                  -P "$MSSQL_SA_PASSWORD"
+                  -C
+                  -Q "SELECT 1"
+                  -b
+                  -o /dev/null
+
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 30
+
+          readinessProbe:
+            exec:
+              command:
+                - /bin/bash
+                - -c
+                - >
+                  /opt/mssql-tools18/bin/sqlcmd
+                  -S localhost
+                  -U sa
+                  -P "$MSSQL_SA_PASSWORD"
+                  -C
+                  -Q "SELECT 1"
+                  -b
+                  -o /dev/null
+
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+
+          livenessProbe:
+            tcpSocket:
+              port: sql
+
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "2Gi"
+
+            limits:
+              cpu: "2"
+              memory: "3Gi"
+
+      volumes:
+        - name: mssql-data
+          persistentVolumeClaim:
+            claimName: mssql-data
+
+---
+apiVersion: v1
+kind: Service
+
+metadata:
+  name: mssql
+  namespace: gamehub
+
+  labels:
+    app: mssql
+    app.kubernetes.io/name: mssql
+    app.kubernetes.io/part-of: gamehub
+
+spec:
+  type: ClusterIP
+
+  selector:
+    app: mssql
+
+  ports:
+    - name: sql
+      protocol: TCP
+      port: 1433
+      targetPort: sql

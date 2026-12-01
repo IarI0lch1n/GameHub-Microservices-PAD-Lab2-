@@ -1,0 +1,96 @@
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: catalog-service
+  namespace: gamehub
+
+  labels:
+    app: catalog-service
+    app.kubernetes.io/name: catalog-service
+    app.kubernetes.io/part-of: gamehub
+
+spec:
+  replicas: 1
+
+  selector:
+    matchLabels:
+      app: catalog-service
+
+  template:
+    metadata:
+      labels:
+        app: catalog-service
+        app.kubernetes.io/name: catalog-service
+        app.kubernetes.io/part-of: gamehub
+
+    spec:
+      containers:
+        - name: catalog-service
+          image: gamehub-catalog-service:latest
+          imagePullPolicy: Never
+
+          ports:
+            - name: http
+              containerPort: 8003
+              protocol: TCP
+
+          envFrom:
+            - configMapRef:
+                name: gamehub-config
+
+            - secretRef:
+                name: gamehub-secrets
+
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 30
+
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+
+---
+apiVersion: v1
+kind: Service
+
+metadata:
+  name: catalog-service
+  namespace: gamehub
+
+spec:
+  type: ClusterIP
+
+  selector:
+    app: catalog-service
+
+  ports:
+    - name: http
+      protocol: TCP
+      port: 8003
+      targetPort: http

@@ -63,3 +63,5 @@ temp/
 
 # Docker local secrets
 .env.docker
+
+k8s/secret.yaml
