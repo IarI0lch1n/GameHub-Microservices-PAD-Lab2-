@@ -1,4 +1,4 @@
-[![GameHub CI](https://github.com/IarI0lch1n/GameHub-Microservices-PAD-Lab2-/actions/workflows/ci.yml/badge.svg)](https://github.com/IarI0lch1n/GameHub-Microservices-PAD-Lab2-/actions/workflows/ci.yml)
+[![GameHub CI](https://github.com/IarI0lch1n/GameHub-Microservices-PAD-Lab2-/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/IarI0lch1n/GameHub-Microservices-PAD-Lab2-/actions/workflows/ci.yml)
 
 # Laboratory Work #3 — Docker and Kubernetes
 
