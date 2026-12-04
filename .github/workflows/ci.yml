@@ -1,0 +1,332 @@
+name: GameHub CI
+
+on:
+  push:
+    branches: [main]
+
+  pull_request:
+    branches: [main]
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.10"
+  LANGFUSE_ENABLED: "false"
+
+jobs:
+
+  # ==========================================================
+  # 1. UNIT TESTS
+  # ==========================================================
+
+  unit-tests:
+    name: Python Unit Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y unixodbc unixodbc-dev
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Check Python syntax
+        run: |
+          python -m compileall gateway services shared tests
+
+      - name: Run unit tests
+        run: |
+          python -m pytest -v -m "not integration"
+
+
+  # ==========================================================
+  # 2. DOCKER IMAGE BUILDS
+  # ==========================================================
+
+  docker-build:
+    name: Docker Build (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    needs: unit-tests
+    timeout-minutes: 20
+
+    strategy:
+      fail-fast: false
+
+      matrix:
+        include:
+          - service: auth
+            image: gamehub-auth-service
+
+          - service: user
+            image: gamehub-user-service
+
+          - service: catalog
+            image: gamehub-catalog-service
+
+          - service: order
+            image: gamehub-order-service
+
+          - service: library
+            image: gamehub-library-service
+
+          - service: review
+            image: gamehub-review-service
+
+          - service: notification
+            image: gamehub-notification-service
+
+          - service: gateway
+            image: gamehub-gateway
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Build Docker image
+        run: |
+          docker build \
+            -f docker/${{ matrix.service }}.Dockerfile \
+            -t ${{ matrix.image }}:ci \
+            .
+
+      - name: Inspect Docker image
+        run: |
+          docker image inspect ${{ matrix.image }}:ci
+
+      - name: Show Docker image size
+        run: |
+          docker images ${{ matrix.image }}
+
+
+  # ==========================================================
+  # 3. KUBERNETES MANIFEST VALIDATION
+  # ==========================================================
+
+  kubernetes-validation:
+    name: Kubernetes Manifest Validation
+    runs-on: ubuntu-latest
+    needs: unit-tests
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Install Kubeconform
+        run: |
+          curl -fsSL \
+            https://github.com/yannh/kubeconform/releases/download/v0.7.0/kubeconform-linux-amd64.tar.gz \
+            | tar -xz
+
+          sudo install kubeconform /usr/local/bin/kubeconform
+
+      - name: Validate Kubernetes manifests
+        run: |
+          kubeconform \
+            -strict \
+            -summary \
+            -verbose \
+            k8s/namespace.yaml \
+            k8s/configmap.yaml \
+            k8s/secret.example.yaml \
+            k8s/deployments/ \
+            k8s/infrastructure/
+
+
+  # ==========================================================
+  # 4. INTEGRATION TESTS
+  # ==========================================================
+
+  integration-tests:
+    name: GameHub Integration Tests
+    runs-on: ubuntu-latest
+
+    needs:
+      - docker-build
+      - kubernetes-validation
+
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y unixodbc unixodbc-dev
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Prepare CI environment
+        run: |
+          cp .env.docker.example .env.docker
+
+          SQL_PASSWORD="GameHubCI!$(openssl rand -hex 12)"
+          JWT_SECRET="$(openssl rand -hex 32)"
+          RABBITMQ_PASSWORD="$(openssl rand -hex 20)"
+
+          echo "::add-mask::$SQL_PASSWORD"
+          echo "::add-mask::$JWT_SECRET"
+          echo "::add-mask::$RABBITMQ_PASSWORD"
+
+          sed -i "s|^MSSQL_PASSWORD=.*|MSSQL_PASSWORD=$SQL_PASSWORD|" .env.docker
+          sed -i "s|^MSSQL_SA_PASSWORD=.*|MSSQL_SA_PASSWORD=$SQL_PASSWORD|" .env.docker
+
+          sed -i "s|^JWT_SECRET_KEY=.*|JWT_SECRET_KEY=$JWT_SECRET|" .env.docker
+
+          sed -i "s|^RABBITMQ_PASSWORD=.*|RABBITMQ_PASSWORD=$RABBITMQ_PASSWORD|" .env.docker
+          sed -i "s|^RABBITMQ_DEFAULT_PASS=.*|RABBITMQ_DEFAULT_PASS=$RABBITMQ_PASSWORD|" .env.docker
+
+          sed -i 's|^LANGFUSE_ENABLED=.*|LANGFUSE_ENABLED=false|' .env.docker
+          sed -i 's|^APP_ENV=.*|APP_ENV=ci|' .env.docker
+
+          echo "CI_JWT_SECRET=$JWT_SECRET" >> "$GITHUB_ENV"
+
+      - name: Start GameHub infrastructure
+        run: |
+          docker compose up --build -d
+
+      - name: Wait for GameHub services
+        run: |
+          python <<'PY'
+          import time
+          import httpx
+
+          url = "http://localhost:8000/services/status"
+
+          for attempt in range(120):
+              try:
+                  response = httpx.get(url, timeout=10)
+                  response.raise_for_status()
+
+                  services = response.json()["services"]
+
+                  if len(services) == 7 and all(
+                      service["status"] == "ok"
+                      for service in services.values()
+                  ):
+                      print("All GameHub services are ready.")
+                      break
+
+                  print(f"Waiting for services: {services}")
+
+              except Exception as exc:
+                  print(f"Waiting for Gateway: {exc}")
+
+              time.sleep(5)
+
+          else:
+              raise RuntimeError("GameHub services are not ready.")
+          PY
+
+      - name: Seed test game
+        run: |
+          python <<'PY'
+          import os
+          import jwt
+          import httpx
+
+          from datetime import datetime, timedelta, timezone
+
+          secret = os.environ["CI_JWT_SECRET"]
+
+          token = jwt.encode(
+              {
+                  "sub": "1",
+                  "role": "admin",
+                  "type": "access",
+                  "exp": datetime.now(timezone.utc) + timedelta(minutes=10),
+              },
+              secret,
+              algorithm="HS256",
+          )
+
+          headers = {
+              "Authorization": f"Bearer {token}"
+          }
+
+          game = {
+              "title": "GameHub CI Test Game",
+              "description": "Automatically created for CI testing.",
+              "price": 5.00,
+              "developer": "GameHub CI",
+              "publisher": "GameHub CI",
+              "is_published": True,
+              "genre_ids": [],
+          }
+
+          response = httpx.post(
+              "http://localhost:8000/api/games",
+              json=game,
+              headers=headers,
+              timeout=30,
+          )
+
+          response.raise_for_status()
+
+          print("Test game created successfully.")
+
+          games_response = httpx.get(
+              "http://localhost:8000/api/games",
+              timeout=10,
+          )
+
+          games_response.raise_for_status()
+
+          assert any(
+              game["is_published"]
+              for game in games_response.json()
+          )
+          PY
+
+      - name: Run integration tests
+        env:
+          RUN_INTEGRATION_TESTS: "1"
+          INTEGRATION_GATEWAY_URL: http://localhost:8000
+        run: |
+          python -m pytest \
+            tests/integration/test_purchase_flow.py \
+            -v
+
+      - name: Show container status
+        if: always()
+        run: |
+          docker compose ps
+
+      - name: Show logs on failure
+        if: failure()
+        run: |
+          docker compose logs --tail=100
+
+      - name: Stop GameHub infrastructure
+        if: always()
+        run: |
+          docker compose down -v
