@@ -1,3 +1,5 @@
+[![GameHub CI](https://github.com/IarI0lch1n/GameHub-Microservices-PAD-Lab2-/actions/workflows/ci.yml/badge.svg)](https://github.com/IarI0lch1n/GameHub-Microservices-PAD-Lab2-/actions/workflows/ci.yml)
+
 # Laboratory Work #3 — Docker and Kubernetes
 
 GameHub is a game distribution backend developed in Laboratory Work #2. This laboratory containerizes the existing application and deploys it to a local Minikube Kubernetes cluster. The objective is to demonstrate reproducible deployment, service discovery, configuration management, health checks, resource allocation, horizontal scaling and automatic recovery.
